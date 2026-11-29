@@ -130,10 +130,15 @@ if [[ -z "${_BNS_ENV_READY:-}" ]]; then
 
     # Run the machine-specific environment command(s) from config.ini's env_setup.
     # (`|| ...` keeps a harmless module warning from aborting `set -e` scripts.)
+    # Activation scripts often read unset variables (e.g. CONDA_PREFIX), so a
+    # caller's `set -u` is switched off while they run and restored afterwards.
     _ENV_SETUP="$(_cfg_get env_setup)"
     if [[ -n "${_ENV_SETUP}" ]]; then
+        [[ $- == *u* ]] && _LC_NOUNSET=1 || _LC_NOUNSET=0
+        set +u
         eval "${_ENV_SETUP}" \
             || echo "WARNING: env_setup returned non-zero: ${_ENV_SETUP}" >&2
+        (( _LC_NOUNSET )) && set -u
     else
         echo "WARNING: 'env_setup' is empty in ${CONFIG_FILE};" \
              "relying on the current environment." >&2
