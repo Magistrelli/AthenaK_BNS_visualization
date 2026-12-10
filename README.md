@@ -27,6 +27,7 @@ vorticity, and the Q-criterion.
 | `plot_3d_data/` | 3-D rendering package (data loader, style/derived-field helpers, isosurface, volume & orthoslice scripts). See its own `README.md`. |
 | `BNS_compare.py` / `BNS_compare.sh` | Comparison of runs: history (`.hst`) variables of two or more runs overlaid, and for two runs `[run A] [run B] [ratio A/B]` slice panels for opacity/radiation (and other) fields. |
 | `make_movies.sh` | Builds one MP4/GIF per frame subfolder (`Figs/<name>_xy/`) into `Figs/all_movies/`. |
+| `create_movies_talks.py` | Clean movies for talk slides: x–y (optionally + x–z) slice of log10 ρ, Yₑ or T, fixed range, jet blended into the slide background, square domain, slide-sized labels, poster frame. |
 | `athenak_units.py` | Unit conversions (code / CGS / NGS) and per-quantity plot parameters. |
 | `plot_style.py` | Central Matplotlib house style (single source). `plot_style.use()` / `plot_style.subplots(nrows, ncols)` apply the fixed look and scale the figure size to the subplot grid (size items constant per panel). |
 | `plot_time_per_cycle.py` | Standalone tool: wall-clock time-per-cycle distribution from `.out` logs. |
@@ -292,6 +293,30 @@ or movie settings changed (`movie_tools.sh`, shared by `make_movies.sh` and
 `<folder>/frames.tar` (`PACK_FRAMES=1`; `tar -xf frames.tar` restores the PNGs),
 and unpacked again automatically when new frames need a new movie. The SPH
 analysis (`run_analysis.sh`) likewise reuses its per-snapshot cache.
+
+### Movies for talks
+
+```bash
+python3 create_movies_talks.py --simpath /path/to/run          # x-y slice of log10 rho
+python3 create_movies_talks.py --simpath /path/to/run --xz     # x-y + x-z
+python3 create_movies_talks.py --simpath /path/to/run --var dens ye temperature
+```
+
+Renders log10 of the rest-mass density [g cm⁻³] (or, with `--var`, Yₑ or the
+temperature [MeV]; one movie per quantity) over a fixed range (`--range`;
+defaults ρ 1e5–1e15, Yₑ 0–0.5, T 0–70 MeV), on a square domain centred on the
+origin (`--half-width`, default ±200 km), from 3 ms before merger to `--t-end`
+(default 7000 M; times in M, shown in ms after merger when
+`analysis/merger_time.txt` or `--t-merger` gives it). The colormap is jet whose
+lowest colour is the slide background (`--cmap-bottom`, default `#00172E`;
+`none` for plain jet): it blends linearly from that colour into jet over the
+lowest `--cmap-blend` (default 0.12) of the range. The same colour fills the
+figure background and every pixel outside the data, so the movie blends into
+the slide. No title, no refinement outlines. Writes to
+`<simpath>/Figs/talk_movies/`, per quantity: a square H.264 mp4 (`--size` px,
+`--fps` default 25; the frames are deleted once it is encoded), a poster still
+(`--poster-time`, default 2 ms after merger) and a one-line settings file.
+The other movies are untouched.
 
 ### Time-per-cycle diagnostic
 
