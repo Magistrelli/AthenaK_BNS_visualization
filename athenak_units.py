@@ -36,7 +36,9 @@ Avg. ν energy E/N: code km^-2/fm^-3 →  MeV               × CODE2MEV_AVGENE
 
 import math
 
-from matplotlib.colors import LogNorm, Normalize
+import matplotlib
+import numpy as np
+from matplotlib.colors import ListedColormap, LogNorm, Normalize
 
 # ---------------------------------------------------------------------------
 # Physical constants (CGS, matching AthenaK unit_system.cpp)
@@ -228,7 +230,7 @@ def conv_time(val, units='cgs'):
 #   var          scale_factor  norm                  label
 #   dens         6.178e17      LogNorm(6e8, 2e15)    r"$\rho~[\mathrm{g\,cm^{-3}}]$"
 #   temperature  1.0           vmin=0, vmax=70       r"$T~[\mathrm{MeV}]$"
-#   s_00         1.0           vmin=0, vmax=0.5      r"$Y_e$"
+#   s_00         1.0           vmin=0, vmax=0.5      r"$Y_e$"   (now YE_RANGE, YE_CMAP)
 #   E:0          1.0           LogNorm(1e-11, 1e-8)  "E:0"
 #   N:0          1.0           LogNorm(1e-10, 1e-2)  "N:0"
 #   abs_0:0      1.0           LogNorm(1e-18, 1e-9)  r"$\kappa_{\mathrm{abs},0}$"
@@ -428,6 +430,35 @@ _LABELS = {
     ('nux_avge',  'ngs' ): r"$\langle\varepsilon_{\nu_x}\rangle_\mathrm{fl}~[\mathrm{MeV}]$",
     ('nux_avge',  'cgs' ): r"$\langle\varepsilon_{\nu_x}\rangle_\mathrm{fl}~[\mathrm{MeV}]$",
 }
+
+# ---------------------------------------------------------------------------
+# Y_e colour map: plasma below Y_e = 0.5 (neutron-rich), greens above
+# (proton-rich).  The hue jump marks Y_e = 0.5, so no contour is needed.
+# ---------------------------------------------------------------------------
+YE_RANGE = (0.0, 0.6)
+YE_CMAP = "ye_np"     # registered in matplotlib for YE_RANGE
+
+
+def ye_cmap(lo=YE_RANGE[0], hi=YE_RANGE[1], n=256, green_start=0.45):
+    """Colour map for Y_e on a linear Normalize(lo, hi) with the jump at 0.5.
+
+    The full plasma map spans [lo, 0.5] and Greens from *green_start* to 1
+    spans [0.5, hi]; the n colours are split in proportion, so the colour bar
+    stays linear.  n is raised slightly where needed (256 -> 258 for 0-0.6)
+    so that the jump falls exactly on 0.5.  Use it only with vmin=lo,
+    vmax=hi, otherwise the jump is not at 0.5.
+    """
+    f = min(max((0.5 - lo) / (hi - lo), 0.0), 1.0)
+    n = next((m for m in range(n, n + 32) if abs(f * m - round(f * m)) < 1e-9), n)
+    nb = int(round(f * n))
+    below = matplotlib.colormaps["plasma"](np.linspace(0.0, 1.0, nb))
+    above = matplotlib.colormaps["Greens"](np.linspace(green_start, 1.0, n - nb))
+    return ListedColormap(np.vstack([below, above]), name=YE_CMAP)
+
+
+if YE_CMAP not in matplotlib.colormaps:
+    matplotlib.colormaps.register(ye_cmap())
+
 
 # Variables that use a linear (not log) colorscale
 _LINEAR_VARS = {'temperature', 's_00', 'nu_energy',

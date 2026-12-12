@@ -73,11 +73,11 @@ VAR_PREFIX = {
                     'xy': ("bns.prim_xy", "bns.prim_xy")},
 }
 SP_LABEL = {0: r"\nu_e", 1: r"\bar\nu_e", 2: r"\nu_x", 3: r"\bar\nu_x"}
-# colormap for the run panels — match BNS_all.py style (rates=inferno, T=viridis, Ye=plasma)
+# colormap for the run panels — match BNS_all.py style (rates=inferno, T=viridis, Ye=plasma+greens)
 RATE_CMAP = "inferno"
-VAR_CMAP = {'temperature': 'viridis', 's_00': 'plasma'}
+VAR_CMAP = {'temperature': 'viridis', 's_00': au.YE_CMAP}
 # fixed display range (linear), matching BNS_all.py; overrides auto-scaling
-VAR_RANGE = {'temperature': (0.0, 70.0), 's_00': (0.0, 0.5)}
+VAR_RANGE = {'temperature': (0.0, 70.0), 's_00': au.YE_RANGE}
 # third panel = SIGNED difference (A-B) on a symlog scale spanning +/- this
 # magnitude (diverging, centered on 0):
 VAR_DIFF = {'temperature': 3.0, 's_00': 0.1}
