@@ -118,8 +118,8 @@ DIAGNOSTICS = {
         vmin=0.0, vmax=70.0, log=False,
     ),
     "s00": Diagnostic(
-        name="s00", var="s_00", prefixes=_PRIM, cmap="plasma",
-        vmin=0.0, vmax=0.5, log=False,
+        name="s00", var="s_00", prefixes=_PRIM, cmap=au.YE_CMAP,
+        vmin=au.YE_RANGE[0], vmax=au.YE_RANGE[1], log=False,
     ),
     "bnorm": Diagnostic(
         name="bnorm", var="bcc1", prefixes=_PRIM, cmap="plasma",
