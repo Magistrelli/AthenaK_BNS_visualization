@@ -4,13 +4,14 @@ create_movies_talks.py — clean rest-mass density movies for talk slides.
 
 Renders the equatorial (x-y) slice of one quantity of one run (--var: log10
 rest-mass density [g/cm^3] by default, or Y_e or temperature; several give one
-movie each) as a square movie for slides (beamer + pdfpc): jet colormap with a
-fixed range over the whole movie, a square domain centred on the origin (+-200
+movie each) as a square movie for slides (beamer + pdfpc): jet colormap (Y_e:
+plasma below 0.5, greens above, as in the other Y_e plots) with a fixed range
+over the whole movie, a square domain centred on the origin (+-200
 km), slide-sized axes, ticks, labels, colorbar and time stamp, no title and no
 mesh-refinement outlines.  The colormap's lowest colour is the slide background
 (--cmap-bottom, default #00172E of the talk theme): the colormap blends
-linearly from it into jet over the lowest --cmap-blend of the range and is jet
-above.  The same colour fills the figure background and every pixel outside
+linearly from it into the colormap over the lowest --cmap-blend of the range
+and is the colormap itself above.  The same colour fills the figure background and every pixel outside
 the data (or below the range), so the movie blends into the slide.  --xz adds
 an x-z panel next to the x-y one (wider frame).
 
@@ -58,14 +59,14 @@ import athenak_units as au                              # noqa: E402
 KM_PER_M = bns.spatial_units("cgs")[0]                  # 1 M_sun in km
 
 # Quantities of the bns.prim_xy/xz slices: field, factor to the shown unit,
-# log10 or linear, default range (same fixed ranges as the other movies) and
-# colorbar label.
+# log10 or linear, default colormap and range (same fixed ranges as the other
+# movies) and colorbar label.
 VARS = {
-    "dens":        dict(field="dens", scale=au.CODE2CGS_DENS, log=True,
+    "dens":        dict(field="dens", scale=au.CODE2CGS_DENS, log=True, cmap="jet",
                         range=(1e5, 1e15), label=r"$\log_{10}\,\rho$ [g cm$^{-3}$]"),
-    "ye":          dict(field="s_00", scale=1.0, log=False,
-                        range=(0.0, 0.5), label=r"$Y_e$"),
-    "temperature": dict(field="temperature", scale=1.0, log=False,
+    "ye":          dict(field="s_00", scale=1.0, log=False, cmap=au.YE_CMAP,
+                        range=au.YE_RANGE, label=r"$Y_e$"),
+    "temperature": dict(field="temperature", scale=1.0, log=False, cmap="jet",
                         range=(0.0, 70.0), label=r"$T$ [MeV]"),
 }
 SLIDE_BACKGROUND = "#00172E"    # dark slide background of the talk theme
@@ -84,7 +85,9 @@ def parse_args():
     p.add_argument("--xz", action="store_true", help="Also show the x-z slice.")
     p.add_argument("--var", nargs="+", choices=list(VARS), default=["dens"],
                    help="Quantities, one movie each (default dens).")
-    p.add_argument("--cmap", default="jet", help="Matplotlib colormap (default jet).")
+    p.add_argument("--cmap", default=None,
+                   help="Matplotlib colormap; default per quantity: " + ", ".join(
+                       f"{k} {v['cmap']}" for k, v in VARS.items()) + ".")
     p.add_argument("--cmap-bottom", default=SLIDE_BACKGROUND,
                    help="Lowest colour of the colormap, also figure background and "
                         f"no-data colour: hex code (default {SLIDE_BACKGROUND}) or "
@@ -133,18 +136,18 @@ def read_merger_time(simpath):
     return None
 
 
-def talk_cmap(name, bottom=None, blend=0.12, n=256):
+def talk_cmap(name, bottom=None, blend=0.12, rng=None):
     """Colormap `name` whose lowest colour is exactly `bottom` (hex or None).
 
     Over the lowest `blend` fraction of the range it blends linearly from
-    `bottom` into `name`; above, it is `name` itself (sampled at n colours,
-    the resolution of matplotlib's own colormaps).
+    `bottom` into `name`; above, it is `name` itself (same colours).  The Y_e
+    colormap is rebuilt for the range `rng`, so its jump stays at Y_e = 0.5.
     """
-    base = plt.get_cmap(name)
+    base = au.ye_cmap(*rng) if name == au.YE_CMAP and rng else plt.get_cmap(name)
     if bottom is None:
         return base.copy()
-    x = np.linspace(0.0, 1.0, n)
-    rgba = base(x)
+    rgba = base(np.arange(base.N))                 # the colormap's own colours
+    x = np.linspace(0.0, 1.0, base.N)
     w = np.clip(x / blend, 0.0, 1.0) if blend > 0 else (x > 0).astype(float)
     rgba[:, :3] = (1 - w)[:, None] * np.array(to_rgb(bottom)) + w[:, None] * rgba[:, :3]
     return ListedColormap(rgba, name=f"{name}_from_{bottom.lstrip('#')}")
@@ -174,7 +177,7 @@ def render(job):
     """Render one frame (module level, so it can run in worker processes)."""
     s = job["s"]
     hw_m = s["half_width_km"] / KM_PER_M
-    cmap = talk_cmap(s["cmap"], s["cmap_bottom"], s["cmap_blend"])
+    cmap = talk_cmap(s["cmap"], s["cmap_bottom"], s["cmap_blend"], s["range"])
     low = cmap(0.0)
     cmap.set_bad(low)
     cmap.set_under(low)
@@ -276,7 +279,6 @@ def main():
             to_rgb(bottom)
         except ValueError:
             sys.exit(f"ERROR: --cmap-bottom {bottom!r} is not a colour (e.g. '#00172E')")
-    bg = to_hex(talk_cmap(a.cmap, bottom, a.cmap_blend)(0.0)).upper()
     outdir = a.outdir or os.path.join(a.simpath, "Figs", "talk_movies")
     os.makedirs(outdir, exist_ok=True)
     xz_prefix = f"{a.jobname}.prim_xz" if a.xz else None
@@ -300,10 +302,12 @@ def main():
 
     for var in a.var:
         rng = tuple(a.range) if a.range is not None else VARS[var]["range"]
+        cmap = a.cmap or VARS[var]["cmap"]
+        bg = to_hex(talk_cmap(cmap, bottom, a.cmap_blend, rng)(0.0)).upper()
         name = f"{var}_xy_xz" if a.xz else f"{var}_xy"
         frame_dir = tempfile.mkdtemp(prefix=f".{name}_frames_", dir=outdir)
 
-        settings = dict(var=var, cmap=a.cmap, cmap_bottom=bottom, cmap_blend=a.cmap_blend,
+        settings = dict(var=var, cmap=cmap, cmap_bottom=bottom, cmap_blend=a.cmap_blend,
                         range=rng, half_width_km=half_width,
                         xz=a.xz, size=a.size, t_merger=t_merger, font=font)
 
@@ -337,7 +341,7 @@ def main():
                 print(f"WARNING: ffmpeg failed; frames kept in {frame_dir}")
 
         fmt = ".0e" if VARS[var]["log"] else "g"
-        info = (f"var={var} cmap={a.cmap} cmap_bottom={bg if bottom else 'none'} "
+        info = (f"var={var} cmap={cmap} cmap_bottom={bg if bottom else 'none'} "
                 f"cmap_blend={a.cmap_blend:g} range={rng[0]:{fmt}}-{rng[1]:{fmt}}"
                 f"{' (log10)' if VARS[var]['log'] else ''} "
                 f"domain=+-{half_width:g} km {'x-y + x-z' if a.xz else 'x-y'} "
@@ -349,7 +353,7 @@ def main():
         with open(os.path.join(outdir, f"{name}_settings.txt"), "w") as fh:
             fh.write(info + "\n")
         print(f"  saved {name}_poster.png and {name}_settings.txt")
-    print(f"Background (lowest colour of the colormap): {bg}")
+        print(f"  background (lowest colour of the colormap): {bg}")
 
 
 if __name__ == "__main__":
